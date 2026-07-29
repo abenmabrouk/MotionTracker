@@ -1,0 +1,157 @@
+
+    
+import bpy
+import json
+import os
+
+# =====================
+
+# Loading JSON
+
+# =====================
+
+script_dir = os.path.dirname(bpy.data.filepath)
+
+json_path = os.path.join(script_dir, "tracking_data.json")
+
+with open(json_path, "r", encoding="utf-8") as f:
+    data = json.load(f)
+
+tracks = data["tracks"]
+connections = data["connections"]
+
+SCALE = 0.0032774
+
+# =====================
+
+# Centre du personnage
+
+# =====================
+
+frame0 = tracks[0]
+
+center_x = sum(p[0] for p in frame0) / len(frame0)
+
+center_y = sum(p[1] for p in frame0) / len(frame0)
+
+# =====================
+
+# Suppression anciens objets
+
+# =====================
+
+for obj in list(bpy.data.objects):
+    if obj.type == "ARMATURE":
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+    elif obj.name.startswith("P"):
+        bpy.data.objects.remove(obj, do_unlink=True)
+
+# =====================
+
+# Création empties
+
+# =====================
+
+nb_points = len(tracks[0])
+
+empties = []
+
+for i in range(nb_points):
+    bpy.ops.object.empty_add()
+    empty = bpy.context.object
+    empty.name = f"P{i}"
+    empties.append(empty)
+
+# =====================
+
+# Animation des empties
+
+# =====================
+
+for frame_id, frame_points in enumerate(tracks):
+    bpy.context.scene.frame_set(frame_id + 1)
+
+    for point_id, point in enumerate(frame_points):
+
+        x = point[0] - center_x
+        y = point[1] - center_y
+
+        empties[point_id].location = (x * SCALE, 0.2, -y * SCALE)
+
+        empties[point_id].keyframe_insert(data_path="location")
+
+# =====================
+
+# Création armature
+
+# =====================
+
+bpy.ops.object.armature_add()
+
+armature = bpy.context.object
+armature.name = "TrackedArmature"
+
+bpy.ops.object.mode_set(mode="EDIT")
+
+edit_bones = armature.data.edit_bones
+
+edit_bones.remove(edit_bones[0])
+
+for p1, p2 in connections:
+    bone = edit_bones.new(f"Bone_{p1}_{p2}")
+
+    x1, y1 = frame0[p1]
+    x2, y2 = frame0[p2]
+
+    x1 -= center_x
+    y1 -= center_y
+
+    x2 -= center_x
+    y2 -= center_y
+
+    bone.head = (x1 * SCALE,0.2,-y1 * SCALE)
+
+    bone.tail = (x2 * SCALE, 0.2, -y2 * SCALE)
+
+
+bpy.ops.object.mode_set(mode="OBJECT")
+
+# =====================
+
+# Contraintes
+
+# =====================
+
+bpy.context.view_layer.objects.active = armature
+
+bpy.ops.object.mode_set(mode="POSE")
+
+for p1, p2 in connections:
+    bone_name = f"Bone_{p1}_{p2}"
+
+    pose_bone = armature.pose.bones[bone_name]
+
+    head_empty = empties[p1]
+    tail_empty = empties[p2]
+
+    copy_loc = pose_bone.constraints.new("COPY_LOCATION")
+    copy_loc.target = head_empty
+
+    stretch = pose_bone.constraints.new("STRETCH_TO")
+
+    stretch.target = tail_empty
+
+
+# =====================
+
+# Timeline
+
+# =====================
+
+bpy.context.scene.frame_start = 1
+bpy.context.scene.frame_end = len(tracks)
+
+print("Import terminé")
+
+    

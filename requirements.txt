@@ -1,0 +1,15 @@
+numpy>=1.26
+
+opencv-python>=4.10
+
+PySide6>=6.7
+
+pyqtgraph>=0.13
+
+torch>=2.3
+
+torchvision>=0.18
+
+cotracker
+
+scipy
